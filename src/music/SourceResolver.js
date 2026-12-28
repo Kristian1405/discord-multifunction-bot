@@ -50,47 +50,33 @@ class SourceResolver {
 
     if (!tracks.length) throw new Error('Tidak ada track yang bisa di-resolve.');
 
-    // Attach authorized playable stream when possible.
+    // Attach playable stream when possible.
     const playable = [];
     const unresolved = [];
     for (const t of tracks) {
-      if (t.streamUrl && isHttpUrl(t.streamUrl)) {
-        playable.push(t);
-        continue;
-      }
-      // For local files, streamUrl is a path (not http)
-      if (t.streamUrl && !isHttpUrl(t.streamUrl)) {
-        playable.push(t);
-        continue;
-      }
-      const found = await this.catalog.findPlayableStream(t);
-      if (found) {
-        t.streamUrl = found;
-        playable.push(t);
-      } else {
-        unresolved.push(t);
-      }
+      if (t.streamUrl && isHttpUrl(t.streamUrl)) { playable.push(t); continue; }
+      if (t.streamUrl && !isHttpUrl(t.streamUrl)) { playable.push(t); continue; } // local path
+      const ok = await this.catalog.attachPlayable(t);
+      if (ok) playable.push(t);
+      else unresolved.push(t);
     }
 
     if (!playable.length) {
-      // Build a clear, honest message.
       const sample = unresolved[0];
       const src = sample?.source || kind;
       if (src === 'spotify') {
         throw new Error(
-          `Metadata Spotify ditemukan ("${sample.title}" - ${sample.artist}), tapi audio tidak bisa diputar. ` +
-          'Spotify tidak menyediakan stream audio untuk bot, dan tidak ada katalog audio resmi yang dikonfigurasi. ' +
-          'Gunakan URL audio langsung (MP3/stream) yang diizinkan, atau konfigurasi katalog audio resmi.'
+          `Metadata Spotify ditemukan ("${sample.title}" - ${sample.artist}), tapi sumber audio tidak bisa di-resolve. ` +
+          'Pastikan koneksi/akses sumber audio tersedia, atau gunakan URL audio langsung (MP3/radio).'
         );
       }
       if (src === 'youtube') {
         throw new Error(
-          `Metadata YouTube ditemukan ("${sample.title}" - ${sample.artist}), tapi audio tidak bisa diputar. ` +
-          'Bot ini tidak melakukan ekstraksi/download audio YouTube yang tidak diizinkan. ' +
-          'Gunakan URL audio langsung (MP3/radio) yang diizinkan, atau sediakan sumber audio resmi.'
+          `Metadata YouTube ditemukan ("${sample.title}" - ${sample.artist}), tapi sumber audio tidak bisa di-resolve. ` +
+          'Coba lagi, atau gunakan URL audio langsung (MP3/radio).'
         );
       }
-      throw new Error('Sumber audio tidak tersedia atau tidak diizinkan untuk diputar.');
+      throw new Error('Sumber audio tidak tersedia atau tidak bisa diputar.');
     }
 
     const warnings = [];

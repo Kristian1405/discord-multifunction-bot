@@ -83,13 +83,21 @@ class MusicPlayer {
   async _playTrack(track) {
     this._clearIdle();
     this.stoppedManually = false;
-    if (!track.streamUrl) {
+    if (!track.streamUrl && typeof track.createStream !== 'function') {
       throw new Error('Track tidak memiliki sumber audio yang bisa diputar.');
     }
 
-    let resource;
-    // createAudioResource can take a URL string or a stream. inlineVolume enables volume.
-    resource = createAudioResource(track.streamUrl, { inlineVolume: true });
+    let source = track.streamUrl;
+    let inputType;
+    if (!source && typeof track.createStream === 'function') {
+      const s = await track.createStream(); // { stream, type } or stream
+      if (s && s.stream) { source = s.stream; inputType = s.type; }
+      else source = s;
+    }
+
+    const opts = { inlineVolume: true };
+    if (inputType) opts.inputType = inputType;
+    const resource = createAudioResource(source, opts);
     if (resource.volume) resource.volume.setVolume(this.volume / 100);
 
     this.player.play(resource);

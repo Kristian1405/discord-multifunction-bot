@@ -1,22 +1,61 @@
-const { isHttpUrl } = require('../utils/validateSource');
+const { Ytdl } = require('@distube/ytdl-core');
+const { isHttpUrl, isYouTubeUrl } = require('../utils/validateSource');
+
+let ytdl = null;
+function getYtdl() {
+  if (!ytdl) ytdl = new Ytdl();
+  return ytdl;
+}
+
+function makeYoutubeStream(url) {
+  return async () => getYtdl().download(url, {
+    filter: { hasAudio: true, hasVideo: false },
+    quality: 'highestaudio',
+  });
+}
 
 /**
- * Resolves a playable streamUrl for a metadata-only track (e.g. Spotify).
- * Only attaches streams that are already authorized/accessible URLs.
- * This does NOT scrape or bypass platform restrictions.
+ * Attaches a playable stream for metadata-only tracks.
+ * Uses @distube/ytdl-core (YouTube stream / YouTube search for Spotify metadata).
  */
 class AuthorizedCatalogAdapter {
   constructor() {
     this.name = 'authorized-catalog';
   }
 
-  async findPlayableStream(track) {
-    // If track already has a valid http(s) stream URL (e.g. direct/radio), accept it.
-    if (track.streamUrl && isHttpUrl(track.streamUrl)) {
-      return track.streamUrl;
+  async attachPlayable(track) {
+    if (track.streamUrl && isHttpUrl(track.streamUrl)) return true;
+    if (typeof track.createStream === 'function') return true;
+
+    try {
+      if (track.source === 'youtube' && track.sourceUrl && isYouTubeUrl(track.sourceUrl)) {
+        track.createStream = makeYoutubeStream(track.sourceUrl);
+        track.playbackSource = 'youtube';
+        return true;
+      }
+
+      if (track.source === 'spotify' || (track.source === 'youtube' && !track.streamUrl)) {
+        const query = [track.artist, track.title].filter(Boolean).join(' - ').slice(0, 200);
+        if (!query) return false;
+        const results = await getYtdl().search(query, { limit: 1 }).catch(() => []);
+        const hit = results && results[0];
+        if (hit && hit.url) {
+          track.createStream = makeYoutubeStream(hit.url);
+          track.playbackSource = 'youtube-search';
+          track.playbackUrl = hit.url;
+          return true;
+        }
+      }
+    } catch {
+      return false;
     }
-    // No authorized catalog lookup configured. Extend here with a licensed catalog API if available.
-    return null;
+    return false;
+  }
+
+  async findPlayableStream(track) {
+    // legacy compat
+    const ok = await this.attachPlayable(track);
+    return ok ? (track.streamUrl || 'stream') : null;
   }
 }
 
