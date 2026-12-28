@@ -1,3 +1,4 @@
+const path = require('path');
 const {
   createAudioPlayer,
   createAudioResource,
@@ -9,6 +10,16 @@ const {
 } = require('@discordjs/voice');
 const { QueueManager } = require('./QueueManager');
 const logger = require('../utils/logger');
+
+try {
+  const ffmpegInstaller = require('@ffmpeg-installer/ffmpeg');
+  if (ffmpegInstaller?.path) {
+    const dir = path.dirname(ffmpegInstaller.path);
+    if (!(process.env.PATH || '').includes(dir)) {
+      process.env.PATH = `${dir}${path.delimiter}${process.env.PATH || ''}`;
+    }
+  }
+} catch {}
 
 class MusicPlayer {
   constructor({ guild, textChannelId, maxQueueSize, defaultVolume, idleTimeoutMs }) {
@@ -102,6 +113,22 @@ class MusicPlayer {
 
     this.player.play(resource);
     this.queue.current = track;
+
+    await new Promise((resolve, reject) => {
+      const cleanup = () => {
+        clearTimeout(timer);
+        this.player.off('stateChange', onState);
+        this.player.off('error', onErr);
+      };
+      const timer = setTimeout(() => { cleanup(); resolve(); }, 15_000);
+      const onState = (_old, next) => {
+        if (next.status === AudioPlayerStatus.Playing) { cleanup(); resolve(); }
+      };
+      const onErr = (err) => { cleanup(); reject(err); };
+      this.player.on('stateChange', onState);
+      this.player.on('error', onErr);
+    });
+
     return track;
   }
 
