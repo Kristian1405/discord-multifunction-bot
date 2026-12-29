@@ -40,6 +40,9 @@ class MusicPlayer {
     this.player.on(AudioPlayerStatus.Idle, () => {
       void this._onIdle();
     });
+    this.player.on('stateChange', (oldState, newState) => {
+      logger.info('AudioPlayer state', { guildId: this.guildId, from: oldState.status, to: newState.status });
+    });
     this.player.on('error', (err) => {
       logger.error('Audio player error', { guildId: this.guildId, message: err.message });
       // try to advance so queue doesn't get stuck
@@ -50,6 +53,13 @@ class MusicPlayer {
   bindConnection(connection) {
     this.connection = connection;
     this.connection.subscribe(this.player);
+
+    this.connection.on('stateChange', (oldState, newState) => {
+      logger.info('VoiceConnection state', { guildId: this.guildId, from: oldState.status, to: newState.status });
+    });
+    this.connection.on('error', (err) => {
+      logger.error('VoiceConnection error', { guildId: this.guildId, message: err.message });
+    });
 
     this.connection.on(VoiceConnectionStatus.Disconnected, async () => {
       try {
@@ -106,6 +116,12 @@ class MusicPlayer {
       else source = s;
     }
 
+    if (typeof source?.on === 'function') {
+      source.on('error', (err) => {
+        logger.error('Audio source stream error', { guildId: this.guildId, message: err.message });
+      });
+    }
+
     const opts = { inlineVolume: true };
     if (inputType) opts.inputType = inputType;
     const resource = createAudioResource(source, opts);
@@ -120,7 +136,10 @@ class MusicPlayer {
         this.player.off('stateChange', onState);
         this.player.off('error', onErr);
       };
-      const timer = setTimeout(() => { cleanup(); resolve(); }, 15_000);
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error(`Audio tidak mulai dalam 15 detik (status: ${this.player.state.status}). Cek log console untuk detail.`));
+      }, 15_000);
       const onState = (_old, next) => {
         if (next.status === AudioPlayerStatus.Playing) { cleanup(); resolve(); }
       };
