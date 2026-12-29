@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const {
   createAudioPlayer,
@@ -14,6 +15,7 @@ const logger = require('../utils/logger');
 try {
   const ffmpegInstaller = require('@ffmpeg-installer/ffmpeg');
   if (ffmpegInstaller?.path) {
+    try { fs.chmodSync(ffmpegInstaller.path, 0o755); } catch {}
     const dir = path.dirname(ffmpegInstaller.path);
     if (!(process.env.PATH || '').includes(dir)) {
       process.env.PATH = `${dir}${path.delimiter}${process.env.PATH || ''}`;
