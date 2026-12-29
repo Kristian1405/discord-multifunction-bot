@@ -18,8 +18,11 @@ try {
     if (!(process.env.PATH || '').includes(dir)) {
       process.env.PATH = `${dir}${path.delimiter}${process.env.PATH || ''}`;
     }
+    logger.info('FFmpeg binary configured', { path: ffmpegInstaller.path });
   }
-} catch {}
+} catch (err) {
+  logger.warn('FFmpeg installer not available', { message: err.message });
+}
 
 class MusicPlayer {
   constructor({ guild, textChannelId, maxQueueSize, defaultVolume, idleTimeoutMs }) {
@@ -130,23 +133,30 @@ class MusicPlayer {
     this.player.play(resource);
     this.queue.current = track;
 
-    await new Promise((resolve, reject) => {
-      const cleanup = () => {
-        clearTimeout(timer);
-        this.player.off('stateChange', onState);
-        this.player.off('error', onErr);
-      };
-      const timer = setTimeout(() => {
-        cleanup();
-        reject(new Error(`Audio tidak mulai dalam 15 detik (status: ${this.player.state.status}). Cek log console untuk detail.`));
-      }, 15_000);
-      const onState = (_old, next) => {
-        if (next.status === AudioPlayerStatus.Playing) { cleanup(); resolve(); }
-      };
-      const onErr = (err) => { cleanup(); reject(err); };
-      this.player.on('stateChange', onState);
-      this.player.on('error', onErr);
-    });
+    try {
+      await new Promise((resolve, reject) => {
+        const cleanup = () => {
+          clearTimeout(timer);
+          this.player.off('stateChange', onState);
+          this.player.off('error', onErr);
+        };
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error(`Audio tidak mulai dalam 15 detik (status: ${this.player.state.status}). Cek log console untuk detail.`));
+        }, 15_000);
+        const onState = (_old, next) => {
+          if (next.status === AudioPlayerStatus.Playing) { cleanup(); resolve(); }
+        };
+        const onErr = (err) => { cleanup(); reject(err); };
+        this.player.on('stateChange', onState);
+        this.player.on('error', onErr);
+      });
+    } catch (err) {
+      this.stoppedManually = true;
+      try { this.player.stop(true); } catch {}
+      this.queue.current = null;
+      throw err;
+    }
 
     return track;
   }
