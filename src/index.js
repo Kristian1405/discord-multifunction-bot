@@ -1,5 +1,8 @@
+const dns = require('dns');
 const fs = require('fs');
 const path = require('path');
+
+dns.setDefaultResultOrder('ipv4first');
 const { Client, Collection, GatewayIntentBits, Partials } = require('discord.js');
 const config = require('./config/config');
 const logger = require('./utils/logger');

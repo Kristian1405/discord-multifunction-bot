@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { Transform } = require('stream');
 const {
   createAudioPlayer,
   createAudioResource,
@@ -121,15 +122,29 @@ class MusicPlayer {
       else source = s;
     }
 
-    if (typeof source?.on === 'function') {
+    let sourceBytes = 0;
+    let resourceInput = source;
+    if (source && typeof source.pipe === 'function') {
+      const tap = new Transform({
+        transform(chunk, _enc, cb) {
+          sourceBytes += chunk.length;
+          cb(null, chunk);
+        },
+      });
       source.on('error', (err) => {
         logger.error('Audio source stream error', { guildId: this.guildId, message: err.message });
+        tap.destroy(err);
       });
+      tap.on('close', () => {
+        if (typeof source.destroy === 'function' && !source.destroyed) source.destroy();
+      });
+      source.pipe(tap);
+      resourceInput = tap;
     }
 
     const opts = { inlineVolume: true };
     if (inputType) opts.inputType = inputType;
-    const resource = createAudioResource(source, opts);
+    const resource = createAudioResource(resourceInput, opts);
     if (resource.volume) resource.volume.setVolume(this.volume / 100);
 
     this.player.play(resource);
@@ -144,7 +159,9 @@ class MusicPlayer {
         };
         const timer = setTimeout(() => {
           cleanup();
-          reject(new Error(`Audio tidak mulai dalam 15 detik (status: ${this.player.state.status}). Cek log console untuk detail.`));
+          const detail = `player=${this.player.state.status}, voice=${this.connection?.state?.status || 'none'}, streamBytes=${sourceBytes}`;
+          logger.error('Audio buffering timeout', { guildId: this.guildId, detail });
+          reject(new Error(`Audio tidak mulai dalam 15 detik (${detail}).`));
         }, 15_000);
         const onState = (_old, next) => {
           if (next.status === AudioPlayerStatus.Playing) { cleanup(); resolve(); }
