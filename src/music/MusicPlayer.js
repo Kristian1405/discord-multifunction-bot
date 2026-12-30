@@ -132,7 +132,12 @@ class MusicPlayer {
         },
       });
       source.on('error', (err) => {
-        logger.error('Audio source stream error', { guildId: this.guildId, message: err.message });
+        logger.error('Audio source stream error', {
+          guildId: this.guildId,
+          message: err.message,
+          code: err.code,
+          cause: err.cause?.message,
+        });
         tap.destroy(err);
       });
       tap.on('close', () => {

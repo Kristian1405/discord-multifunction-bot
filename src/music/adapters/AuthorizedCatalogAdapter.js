@@ -8,10 +8,15 @@ function getYtdl() {
 }
 
 function makeYoutubeStream(url) {
-  return async () => getYtdl().download(url, {
-    filter: { hasAudio: true, hasVideo: false },
-    quality: 'highestaudio',
-  });
+  return async () => {
+    const client = getYtdl();
+    // Resolve info upfront so ytdl errors/retries surface instead of hanging AudioPlayer buffering.
+    const info = await client.getInfo(url);
+    return client.download(info, {
+      filter: { hasAudio: true, hasVideo: false },
+      quality: 'highestaudio',
+    });
+  };
 }
 
 /**
